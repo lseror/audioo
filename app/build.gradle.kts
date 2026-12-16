@@ -22,8 +22,22 @@ android {
         applicationId = "com.serortech.audioo"
         minSdk = 29
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.0.12"
+        versionCode = 13
+        versionName = "0.0.13"
+    }
+
+    // Deux applis depuis un même code : Audioo (historique) et Gaudioo (dépôts
+    // pour Gisele, AOO-41). applicationId distincts ⇒ installables côte à côte.
+    flavorDimensions += "app"
+    productFlavors {
+        create("audioo") {
+            dimension = "app"
+            applicationId = "com.serortech.audioo"
+        }
+        create("gaudioo") {
+            dimension = "app"
+            applicationId = "com.serortech.gaudioo"
+        }
     }
 
     signingConfigs {
@@ -61,6 +75,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 
     packaging {
@@ -94,7 +109,8 @@ dependencies {
     implementation(libs.play.services.auth)
     implementation(libs.google.api.client.android)
     implementation(libs.google.api.services.drive)
-    implementation(libs.androidx.security.crypto)
-    implementation(libs.okhttp)
+    // Audioo seul : clés API chiffrées + transcription OpenAI. Rien de tout ça dans Gaudioo.
+    "audiooImplementation"(libs.androidx.security.crypto)
+    "audiooImplementation"(libs.okhttp)
     debugImplementation(libs.androidx.ui.tooling)
 }

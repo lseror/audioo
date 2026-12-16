@@ -9,6 +9,7 @@ import android.content.Intent
 import androidx.core.app.NotificationCompat
 import com.serortech.audioo.MainActivity
 import com.serortech.audioo.R
+import com.serortech.audioo.flavor.Flavor
 
 class NotificationHelper(private val ctx: Context) {
 
@@ -18,7 +19,7 @@ class NotificationHelper(private val ctx: Context) {
         if (nm.getNotificationChannel(CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 CHANNEL_ID,
-                "Audioo recording",
+                "${Flavor.NAME} recording",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Ongoing voice memo recording session"
@@ -31,7 +32,7 @@ class NotificationHelper(private val ctx: Context) {
         if (nm.getNotificationChannel(RESUME_CHANNEL_ID) == null) {
             val channel = NotificationChannel(
                 RESUME_CHANNEL_ID,
-                "Audioo reprise",
+                "${Flavor.NAME} reprise",
                 NotificationManager.IMPORTANCE_HIGH,
             ).apply {
                 description = "Proposition de reprise de l'enregistrement après redémarrage"
@@ -85,7 +86,7 @@ class NotificationHelper(private val ctx: Context) {
         )
         val notification = NotificationCompat.Builder(ctx, RESUME_CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_notif_mic)
-            .setContentTitle("Audioo")
+            .setContentTitle(Flavor.NAME)
             .setContentText("Tape pour reprendre l'enregistrement")
             .setAutoCancel(true)
             .setPriority(NotificationCompat.PRIORITY_HIGH)

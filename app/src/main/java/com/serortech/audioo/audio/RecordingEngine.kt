@@ -43,6 +43,10 @@ class RecordingEngine(private val ctx: Context) {
         state = State.Recording
     }
 
+    /** Amplitude crête depuis le dernier appel (0..32767), 0 hors enregistrement. */
+    fun maxAmplitude(): Int =
+        if (state != State.Recording) 0 else try { recorder?.maxAmplitude ?: 0 } catch (_: Exception) { 0 }
+
     fun stop() {
         val r = recorder ?: return
         try { r.stop() } catch (_: Exception) {}

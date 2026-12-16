@@ -7,16 +7,17 @@ import android.os.Environment
 import android.os.ParcelFileDescriptor
 import android.provider.MediaStore
 import androidx.core.content.edit
+import com.serortech.audioo.flavor.Flavor
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
 /**
- * Allocates one MediaStore entry per session in Music/Audioo/, returns a
+ * Allocates one MediaStore entry per session in Music/<Flavor.NAME>/, returns a
  * ParcelFileDescriptor that MediaRecorder can write into, and finalizes the
  * entry (clears IS_PENDING) when the session ends.
  *
- * Filename: ideas_YYYY-MM-DD_HHhMM_session_NNN.ogg
+ * Filename: [Flavor.filename] (Audioo : ideas_YYYY-MM-DD_HHhMM_session_NNN.ogg)
  * NNN: per-day counter, resets at midnight (local time).
  */
 class SessionFileManager(private val ctx: Context) {
@@ -29,9 +30,8 @@ class SessionFileManager(private val ctx: Context) {
     fun createSession(): Entry {
         val now = Date()
         val day = dayFormat.format(now)
-        val hhmm = timeFormat.format(now)
         val counter = nextCounter(day)
-        val filename = "ideas_${day}_${hhmm}_session_${counter.padThree()}.ogg"
+        val filename = Flavor.filename(now, counter)
 
         val values = ContentValues().apply {
             put(MediaStore.Audio.Media.DISPLAY_NAME, filename)
@@ -73,14 +73,11 @@ class SessionFileManager(private val ctx: Context) {
         return next
     }
 
-    private fun Int.padThree() = toString().padStart(3, '0')
-
     companion object {
         private const val KEY_DAY = "current_day"
         private const val KEY_COUNTER = "session_counter"
         private const val MIME_TYPE = "audio/ogg"
-        private val RELATIVE_PATH = Environment.DIRECTORY_MUSIC + "/Audioo/"
+        private val RELATIVE_PATH = Environment.DIRECTORY_MUSIC + "/${Flavor.NAME}/"
         private val dayFormat = SimpleDateFormat("yyyy-MM-dd", Locale.US)
-        private val timeFormat = SimpleDateFormat("HH'h'mm", Locale.US)
     }
 }
