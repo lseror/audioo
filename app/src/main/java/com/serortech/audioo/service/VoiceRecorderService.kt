@@ -68,7 +68,15 @@ class VoiceRecorderService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            else -> startRecording()
+            else -> {
+                // Relance système (START_STICKY, intent null) après un kill : on ne
+                // reprend que si l'utilisateur n'avait pas demandé l'arrêt entre-temps.
+                if (intent == null && !RecordingState.wasRecording(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startRecording()
+            }
         }
         return START_STICKY
     }

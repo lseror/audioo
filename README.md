@@ -6,6 +6,25 @@ pendant les appels.
 
 Cible : Samsung Galaxy Z Flip 6, Android 14+ (minSdk 29, targetSdk 34).
 
+## Deux applis : Audioo et Gaudioo (saveurs Gradle)
+
+| Saveur | applicationId | Rôle |
+|---|---|---|
+| `audioo` | `com.serortech.audioo` | enregistreur historique (sessions 20 min, Drive, transcription OpenAI) |
+| `gaudioo` | `com.serortech.gaudioo` | enregistreur pour Gisele (AOO-41) : type choisi avant (Laurent / témoin / bande son), dépôt Drive au contrat `gaudioo-v1`, pas d'OpenAI |
+
+Code commun dans `app/src/main` ; propre à chaque appli dans `app/src/audioo` et
+`app/src/gaudioo` (dont `flavor/Flavor.kt`, points d'extension du service).
+
+Gaudioo, contrat de dépôt fixé par sc-gisele : dossier `Gisele/Depots-Gaudioo`
+(retrouvé par `properties.gisele_role=depots`), nom `<debut UTC>_<type>[_<témoin>]_<sha8>.ogg`,
+métadonnées en `properties` publiques, idempotence par `sha256`, envoi résumable.
+Suppression locale **seulement** quand Gisele a posé `properties.gisele_ack == sha256`.
+Témoin sans consentement noté ⇒ envoi refusé (saisie possible après coup).
+
+Google Sign-In de Gaudioo : client OAuth Android dédié (package `com.serortech.gaudioo`,
+SHA-1 du certificat release) à déclarer dans le même projet Google Cloud qu'Audioo.
+
 ## Stack
 - Kotlin + Jetpack Compose
 - AGP 8.6, Gradle 8.10
@@ -22,7 +41,8 @@ Le toolchain n'est pas dans le repo. Sur uTCGDEV :
 
 ```bash
 source /opt/datas/tools/android-env.sh
-./gradlew assembleDebug
+./gradlew assembleAudiooDebug assembleGaudiooDebug
+./gradlew testGaudiooReleaseUnitTest   # tests JVM (nom de fichier du contrat)
 ```
 
 `local.properties` (gitignored) pointe vers `/opt/datas/android-sdk`. À recréer
@@ -56,8 +76,8 @@ keyPassword=<motdepasse>
 
 ```bash
 source /opt/datas/tools/android-env.sh
-./gradlew assembleRelease   # APK : app/build/outputs/apk/release/app-release.apk
-./gradlew bundleRelease     # AAB : app/build/outputs/bundle/release/app-release.aab (Play Store)
+./gradlew assembleRelease   # APK : app/build/outputs/apk/{audioo,gaudioo}/release/app-<saveur>-release.apk
+./gradlew bundleRelease     # AAB : app/build/outputs/bundle/<saveur>Release/ (Play Store)
 ```
 
 > ⚠️ Le Google Sign-In (Drive) en release utilise le **SHA-1 du certificat release**,

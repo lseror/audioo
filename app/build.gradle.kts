@@ -113,4 +113,5 @@ dependencies {
     "audiooImplementation"(libs.androidx.security.crypto)
     "audiooImplementation"(libs.okhttp)
     debugImplementation(libs.androidx.ui.tooling)
+    testImplementation(libs.junit)
 }

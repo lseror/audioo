@@ -17,6 +17,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /** Points d'extension de la saveur Gaudioo (dépôts pour Gisele, AOO-41). */
 object Flavor {
@@ -26,6 +27,9 @@ object Flavor {
     const val SPLIT_SESSIONS = false
 
     private const val TAG = "GaudiooFlavor"
+
+    /** E/S lourdes (sha256, durée, fiches) hors thread principal : un service bloqué = ANR = kill. */
+    private val io = Executors.newSingleThreadExecutor()
 
     fun filename(now: Date, counter: Int): String {
         val c = GaudiooSession.courant(ctxApp ?: return "gaudioo_${fmt.format(now)}_${counter}.ogg")
@@ -41,7 +45,10 @@ object Flavor {
     fun onServiceCreated(ctx: Context) {
         ctxApp = ctx.applicationContext
         AccuseWorker.planifier(ctx)
-        for (d in DepotStore.all(ctx)) {
+        // Instantané pris AVANT le premier segment de ce service : seuls les
+        // segments d'un processus précédent sont orphelins.
+        val avant = DepotStore.all(ctx)
+        io.execute { for (d in avant) {
             when (d.state) {
                 Depot.RECORDING -> {
                     Log.w(TAG, "orphelin repris après arrêt brutal : ${d.filename}")
@@ -53,7 +60,7 @@ object Flavor {
                 }
                 Depot.READY -> DepotWorker.enqueue(ctx, d.id)
             }
-        }
+        } }
     }
 
     fun onSegmentStarted(ctx: Context, uri: Uri, filename: String, startedAtMs: Long) {
@@ -69,14 +76,15 @@ object Flavor {
     }
 
     fun onTick(ctx: Context, nowMs: Long) {
-        enCours(ctx)?.let { d -> DepotStore.update(ctx, d.id) { it.copy(lastAliveMs = nowMs) } }
+        io.execute { enCours(ctx)?.let { d -> DepotStore.update(ctx, d.id) { it.copy(lastAliveMs = nowMs) } } }
     }
 
     fun onSegmentFinalized(ctx: Context, uri: Uri, filename: String, endedAtMs: Long) {
-        val d = DepotStore.byUri(ctx, uri.toString()) ?: run {
-            Log.e(TAG, "fiche introuvable pour $filename, fichier conservé localement"); return
+        io.execute {
+            val d = DepotStore.byUri(ctx, uri.toString())
+            if (d == null) Log.e(TAG, "fiche introuvable pour $filename, fichier conservé localement")
+            else preparer(ctx, d.copy(finMs = endedAtMs))
         }
-        preparer(ctx, d.copy(finMs = endedAtMs))
     }
 
     /** Segment en cours d'enregistrement (au plus un). */
