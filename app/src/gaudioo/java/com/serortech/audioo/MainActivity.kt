@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -38,6 +39,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,6 +56,8 @@ import com.serortech.audioo.depot.AccuseWorker
 import com.serortech.audioo.depot.Depot
 import com.serortech.audioo.depot.DepotStore
 import com.serortech.audioo.depot.GaudiooSession
+import com.serortech.audioo.depot.GiseleDrive
+import com.serortech.audioo.depot.Questions
 import com.serortech.audioo.depot.TypeEnregistrement
 import com.serortech.audioo.drive.DriveAuth
 import com.serortech.audioo.flavor.Flavor
@@ -61,7 +65,10 @@ import com.serortech.audioo.service.VoiceRecorderService
 import com.serortech.audioo.ui.theme.AudiooTheme
 import com.serortech.audioo.util.LiveAudio
 import com.serortech.audioo.util.RecordingState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -225,6 +232,7 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
 
         if (signedInEmail != null) {
             Text("Drive : $signedInEmail", style = MaterialTheme.typography.bodySmall)
+            EssaiQuestions()
         } else {
             Button(
                 onClick = { signInLauncher.launch(DriveAuth.signInClient(ctx).signInIntent) },
@@ -235,6 +243,52 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
             Text("Enregistrement interrompu : relancé automatiquement.", style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/**
+ * Version d'essai (AOO-44), lecture seule : l'appli voit-elle, en drive.file,
+ * le questions.json créé par Gisele ? Témoin : le dossier de dépôts, créé par
+ * l'appli elle-même, doit être vu ; sinon c'est la recherche qui est en cause.
+ */
+@Composable
+private fun EssaiQuestions() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var lignes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var occupe by remember { mutableStateOf(false) }
+    OutlinedButton(
+        enabled = !occupe,
+        onClick = {
+            occupe = true
+            scope.launch {
+                lignes = withContext(Dispatchers.IO) { essaiQuestions(ctx) }
+                occupe = false
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text(if (occupe) "Lecture…" else "Essai : lire les questions de Gisele") }
+    lignes.forEach { Text(it, modifier = Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyMedium) }
+}
+
+private fun essaiQuestions(ctx: Context): List<String> {
+    val l = mutableListOf<String>()
+    try {
+        val drive = GiseleDrive(ctx, DriveAuth.lastAccount(ctx) ?: return listOf("ÉCHEC : aucun compte connecté"))
+        l += "Témoin, dossiers de dépôt vus : ${drive.visibles(GiseleDrive.ROLE_DEPOTS).size}"
+        val ids = drive.visibles(GiseleDrive.ROLE_QUESTIONS)
+        l += "Fichiers de questions vus : ${ids.size}"
+        val id = ids.firstOrNull() ?: return l + "ÉCHEC : questions.json invisible pour l'appli"
+        l += "Fichier : $id"
+        val q = Questions.parse(drive.lireTexte(id))
+        l += "Mise à jour : ${q.maj}"
+        l += "Questions : ${q.questions.size}, actives pour Laurent : ${q.pour(Questions.LAURENT).size}"
+        l += "Question en cours : ${q.courante(Questions.LAURENT)?.texte ?: "aucune"}"
+        l += "RÉUSSI"
+    } catch (e: Exception) {
+        Log.e("GaudiooQuestions", "essai lecture", e)
+        l += "ÉCHEC : ${e.javaClass.simpleName} ${e.message.orEmpty().take(300)}"
+    }
+    return l
 }
 
 /** Forme d'onde défilante : 48 barres, une par échantillon de niveau (≈ 60 ms). */

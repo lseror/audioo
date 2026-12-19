@@ -80,13 +80,28 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
         }
     }
 
+    /**
+     * Ids des fichiers visibles par l'appli portant ce gisele_role, du plus
+     * récemment modifié au plus ancien. Lecture seule.
+     */
+    fun visibles(role: String): List<String> =
+        drive.files().list()
+            .setQ("trashed=false and properties has { key='gisele_role' and value='$role' }")
+            .setOrderBy("modifiedTime desc")
+            .setSpaces("drive").setFields("files(id)").execute().files.map { it.id }
+
+    fun lireTexte(driveId: String): String =
+        java.io.ByteArrayOutputStream().also { drive.files().get(driveId).executeMediaAndDownloadTo(it) }
+            .toString("UTF-8")
+
     /** properties.gisele_ack du fichier déposé, ou null. */
     fun accuse(driveId: String): String? =
         drive.files().get(driveId).setFields("properties").execute().properties?.get("gisele_ack")
 
     companion object {
         const val SCHEMA = "gaudioo-v1"
-        private const val ROLE_DEPOTS = "depots"
+        const val ROLE_QUESTIONS = "questions"
+        const val ROLE_DEPOTS = "depots"
         private const val ROLE_RACINE = "racine"
         private const val FOLDER_MIME = "application/vnd.google-apps.folder"
         private const val MIME_OGG = "audio/ogg"
