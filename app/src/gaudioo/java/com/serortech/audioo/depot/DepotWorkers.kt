@@ -60,6 +60,7 @@ class DepotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
 class AccuseWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
     override suspend fun doWork(): Result {
         val ctx = applicationContext
+        QuestionsStore.rafraichir(ctx) // ne lève jamais ; questions à jour même appli fermée
         val attente = DepotStore.all(ctx).filter { it.state == Depot.DEPOSITED && it.driveId != null }
         if (attente.isEmpty()) return Result.success()
         val account = DriveAuth.lastAccount(ctx) ?: return Result.retry()

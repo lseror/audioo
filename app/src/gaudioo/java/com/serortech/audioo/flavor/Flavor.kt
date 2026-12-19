@@ -11,6 +11,7 @@ import com.serortech.audioo.depot.Depot
 import com.serortech.audioo.depot.DepotStore
 import com.serortech.audioo.depot.DepotWorker
 import com.serortech.audioo.depot.GaudiooSession
+import com.serortech.audioo.depot.Reponses
 import com.serortech.audioo.depot.TypeEnregistrement
 import java.security.MessageDigest
 import java.text.SimpleDateFormat
@@ -72,7 +73,10 @@ object Flavor {
             type = c.type.code, temoin = c.temoin, recordingId = c.recordingId, partie = partie,
             debutMs = startedAtMs, lastAliveMs = startedAtMs,
             consentT = c.consentT, consentPartie = c.consentPartie,
+            questionId = c.questionId, theme = c.theme, reponseN = c.reponseN,
         ))
+        // Comptée seulement une fois le micro ouvert ; mêmes recordingId ⇒ une seule réponse.
+        c.questionId?.let { Reponses.noter(ctx, c.qui, it, c.recordingId) }
     }
 
     fun onTick(ctx: Context, nowMs: Long) {

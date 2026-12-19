@@ -26,7 +26,14 @@ object GaudiooSession {
         val partie: Int,
         val consentT: Int?,
         val consentPartie: Int?,
-    )
+        val questionId: String?,
+        val theme: String?,
+        val reponseN: Int?,
+        val questionTexte: String?,
+    ) {
+        /** Qui parle, au sens de `pour` dans questions.json. */
+        val qui: String get() = temoin?.let { GiseleDrive.slug(it) } ?: type.code
+    }
 
     private fun p(ctx: Context) = ctx.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
@@ -38,17 +45,26 @@ object GaudiooSession {
             partie = it.getInt("partie", 0),
             consentT = if (it.contains("consentT")) it.getInt("consentT", 0) else null,
             consentPartie = if (it.contains("consentPartie")) it.getInt("consentPartie", 0) else null,
+            questionId = it.getString("questionId", null),
+            theme = it.getString("theme", null),
+            reponseN = if (it.contains("reponseN")) it.getInt("reponseN", 0) else null,
+            questionTexte = it.getString("questionTexte", null),
         )
     }
 
-    /** Nouveau choix utilisateur, juste avant « Enregistrer ». */
-    fun commencer(ctx: Context, type: TypeEnregistrement, temoin: String?) {
+    /** Nouveau choix utilisateur, juste avant « Enregistrer » (libre) ou « Répondre » ([question]). */
+    fun commencer(ctx: Context, type: TypeEnregistrement, temoin: String?, question: Question? = null) {
         p(ctx).edit().clear()
             .putString("type", type.code)
             .putString("temoin", temoin?.trim()?.takeIf { type == TypeEnregistrement.TEMOIN && it.isNotEmpty() })
             .putString("recordingId", UUID.randomUUID().toString())
             .putInt("partie", 0)
             .commit()
+        if (question != null) {
+            val n = Reponses.nombre(ctx, courant(ctx).qui, question.id) + 1
+            p(ctx).edit().putString("questionId", question.id).putString("theme", question.theme)
+                .putInt("reponseN", n).putString("questionTexte", question.texte).commit()
+        }
     }
 
     /** Numéro de la partie suivante (une partie par fichier, nouvelle après un arrêt brutal). */

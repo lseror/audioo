@@ -147,6 +147,11 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
                 m["consentement_t_s"] = requireNotNull(d.consentT).toString()
                 m["consentement_partie"] = requireNotNull(d.consentPartie).toString()
             }
+            if (d.questionId != null) {
+                m["question_id"] = d.questionId
+                m["theme"] = requireNotNull(d.theme)
+                m["reponse_n"] = requireNotNull(d.reponseN).toString()
+            }
             return m.mapValues { (k, v) -> tronque(k, v) }
         }
     }

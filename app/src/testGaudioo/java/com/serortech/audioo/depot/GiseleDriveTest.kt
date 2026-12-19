@@ -20,5 +20,26 @@ class GiseleDriveTest {
         assertEquals("20241216T133000Z_temoin_helene-d-arcy_01234567.ogg",
             GiseleDrive.nomDrive(depot("temoin", "  Hélène D'Arcy ")))
 
+    private fun complet(questionId: String?) = depot("laurent", null).copy(
+        finMs = 1_734_355_830_000L, dureeS = 30, taille = 10L,
+        questionId = questionId, theme = questionId?.let { "pere" }, reponseN = questionId?.let { 2 })
+
+    @Test fun reponseRattachee() {
+        val p = GiseleDrive.proprietes(complet("pere-soiree-ensemble"))
+        assertEquals("pere-soiree-ensemble", p["question_id"])
+        assertEquals("pere", p["theme"])
+        assertEquals("2", p["reponse_n"])
+    }
+
+    @Test fun enregistrementLibreSansQuestion() =
+        assertEquals(emptySet<String>(), GiseleDrive.proprietes(complet(null)).keys intersect setOf("question_id", "theme", "reponse_n"))
+
+    @Test fun ficheRelueAvecQuestion() {
+        val d = complet("pere-soiree-ensemble")
+        assertEquals(d, Depot.fromJson(d.toJson()))
+        // Fiche écrite par la 0.0.14 : pas de champs question.
+        assertEquals(null, Depot.fromJson(complet(null).toJson()).questionId)
+    }
+
     @Test fun slugSansCaractereUtile() = assertEquals("", GiseleDrive.slug("!!!"))
 }

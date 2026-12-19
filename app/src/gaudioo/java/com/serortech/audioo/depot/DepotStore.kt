@@ -30,6 +30,10 @@ data class Depot(
     val dureeS: Int? = null,
     val driveId: String? = null,
     val driveName: String? = null,
+    /** Réponse à une question de Gisele (AOO-44) ; null = enregistrement libre. */
+    val questionId: String? = null,
+    val theme: String? = null,
+    val reponseN: Int? = null,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("uri", uri); put("filename", filename); put("type", type)
@@ -38,6 +42,7 @@ data class Depot(
         putOpt("consentT", consentT); putOpt("consentPartie", consentPartie); put("state", state)
         putOpt("sha256", sha256); putOpt("taille", taille); putOpt("dureeS", dureeS)
         putOpt("driveId", driveId); putOpt("driveName", driveName)
+        putOpt("questionId", questionId); putOpt("theme", theme); putOpt("reponseN", reponseN)
     }
 
     companion object {
@@ -59,7 +64,8 @@ data class Depot(
             consentPartie = o.optIntOrNull("consentPartie"), state = o.getString("state"),
             sha256 = o.optStrOrNull("sha256"), taille = o.optLongOrNull("taille"),
             dureeS = o.optIntOrNull("dureeS"), driveId = o.optStrOrNull("driveId"),
-            driveName = o.optStrOrNull("driveName"),
+            driveName = o.optStrOrNull("driveName"), questionId = o.optStrOrNull("questionId"),
+            theme = o.optStrOrNull("theme"), reponseN = o.optIntOrNull("reponseN"),
         )
     }
 }
