@@ -7,6 +7,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -30,6 +31,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Tab
+import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,6 +41,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,10 +61,12 @@ import com.serortech.audioo.depot.GaudiooSession
 import com.serortech.audioo.depot.GiseleDrive
 import com.serortech.audioo.depot.Question
 import com.serortech.audioo.depot.QuestionsStore
+import com.serortech.audioo.depot.ReleveStore
 import com.serortech.audioo.depot.TypeEnregistrement
 import com.serortech.audioo.drive.DriveAuth
 import com.serortech.audioo.flavor.Flavor
 import com.serortech.audioo.service.VoiceRecorderService
+import com.serortech.audioo.ui.EcranRelecture
 import com.serortech.audioo.ui.SectionQuestions
 import com.serortech.audioo.ui.theme.AudiooTheme
 import com.serortech.audioo.util.LiveAudio
@@ -77,7 +83,17 @@ class MainActivity : ComponentActivity() {
         setContent {
             AudiooTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { inner ->
-                    GaudiooAccueil(modifier = Modifier.padding(inner))
+                    var onglet by rememberSaveable { mutableStateOf(0) }
+                    BackHandler(enabled = onglet != 0) { onglet = 0 }
+                    Column(Modifier.padding(inner)) {
+                        TabRow(selectedTabIndex = onglet) {
+                            listOf("Enregistrer", "Relire").forEachIndexed { i, titre ->
+                                Tab(selected = onglet == i, onClick = { onglet = i }, text = { Text(titre) })
+                            }
+                        }
+                        // Correction parlée : retour à l'écran qui porte la forme d'onde et Stop.
+                        if (onglet == 0) GaudiooAccueil() else EcranRelecture(onEnregistre = { onglet = 0 })
+                    }
                 }
             }
         }
@@ -86,6 +102,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         QuestionsStore.rafraichirAsync(this)
+        ReleveStore.rafraichirAsync(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -138,6 +155,7 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
         if (signedInEmail != null) {
             AccuseWorker.maintenant(ctx)
             QuestionsStore.rafraichirAsync(ctx)
+            ReleveStore.rafraichirAsync(ctx)
         }
     }
 
@@ -230,6 +248,7 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
                 "En cours : ${c.type.libelle}" + (c.temoin?.let { " — $it" } ?: ""),
                 style = MaterialTheme.typography.bodyMedium,
             )
+            if (c.corrigeId != null) Text("Correction d'une réponse : l'original est conservé.", style = MaterialTheme.typography.bodyMedium)
             c.questionTexte?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
             if (c.type == TypeEnregistrement.TEMOIN) {
                 if (consentT == null) {

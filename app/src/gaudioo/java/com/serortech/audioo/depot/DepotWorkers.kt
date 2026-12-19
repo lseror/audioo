@@ -66,13 +66,17 @@ class AccuseWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
         val account = DriveAuth.lastAccount(ctx) ?: return Result.retry()
         val drive = GiseleDrive(ctx, account)
         var erreur = false
+        var retires = false
         for (d in attente) {
             try {
                 val ack = drive.accuse(d.driveId!!)
                 if (ack != null && ack == d.sha256) {
-                    val n = ctx.contentResolver.delete(Uri.parse(d.uri), null, null)
+                    val uri = Uri.parse(d.uri)
+                    val n = if (d.texte) (if (java.io.File(uri.path!!).delete()) 1 else 0)
+                        else ctx.contentResolver.delete(uri, null, null)
                     Log.i(TAG, "accusé Gisele ${d.driveName} ⇒ suppression locale ($n)")
                     DepotStore.remove(ctx, d.id)
+                    retires = true
                 } else if (ack != null) {
                     Log.w(TAG, "accusé ${d.driveName} ≠ sha256 local, conservé")
                 }
@@ -80,6 +84,8 @@ class AccuseWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
                 Log.e(TAG, "lecture accusé ${d.driveName}", e); erreur = true
             }
         }
+        // La fiche locale partie, seul le relevé du Drive montre encore l'enregistrement.
+        if (retires) ReleveStore.rafraichir(ctx)
         return if (erreur) Result.retry() else Result.success()
     }
 

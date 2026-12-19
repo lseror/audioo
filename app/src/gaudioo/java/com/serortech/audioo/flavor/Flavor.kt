@@ -74,9 +74,11 @@ object Flavor {
             debutMs = startedAtMs, lastAliveMs = startedAtMs,
             consentT = c.consentT, consentPartie = c.consentPartie,
             questionId = c.questionId, theme = c.theme, reponseN = c.reponseN,
+            corrigeId = c.corrigeId, natureDetail = c.natureDetail,
         ))
         // Comptée seulement une fois le micro ouvert ; mêmes recordingId ⇒ une seule réponse.
-        c.questionId?.let { Reponses.noter(ctx, c.qui, it, c.recordingId) }
+        // Une correction n'est pas une nouvelle réponse.
+        if (c.corrigeId == null) c.questionId?.let { Reponses.noter(ctx, c.qui, it, c.recordingId) }
     }
 
     fun onTick(ctx: Context, nowMs: Long) {

@@ -34,6 +34,12 @@ data class Depot(
     val questionId: String? = null,
     val theme: String? = null,
     val reponseN: Int? = null,
+    /** Correction (AOO-45) : enregistrement_id de la réponse d'origine, jamais modifiée. */
+    val corrigeId: String? = null,
+    /** « ajout » ou « erreur », facultatif. */
+    val natureDetail: String? = null,
+    /** Correction écrite : fichier texte interne à l'appli, pas un audio. */
+    val texte: Boolean = false,
 ) {
     fun toJson(): JSONObject = JSONObject().apply {
         put("id", id); put("uri", uri); put("filename", filename); put("type", type)
@@ -43,6 +49,7 @@ data class Depot(
         putOpt("sha256", sha256); putOpt("taille", taille); putOpt("dureeS", dureeS)
         putOpt("driveId", driveId); putOpt("driveName", driveName)
         putOpt("questionId", questionId); putOpt("theme", theme); putOpt("reponseN", reponseN)
+        putOpt("corrigeId", corrigeId); putOpt("natureDetail", natureDetail); if (texte) put("texte", true)
     }
 
     companion object {
@@ -66,6 +73,8 @@ data class Depot(
             dureeS = o.optIntOrNull("dureeS"), driveId = o.optStrOrNull("driveId"),
             driveName = o.optStrOrNull("driveName"), questionId = o.optStrOrNull("questionId"),
             theme = o.optStrOrNull("theme"), reponseN = o.optIntOrNull("reponseN"),
+            corrigeId = o.optStrOrNull("corrigeId"), natureDetail = o.optStrOrNull("natureDetail"),
+            texte = o.optBoolean("texte", false),
         )
     }
 }

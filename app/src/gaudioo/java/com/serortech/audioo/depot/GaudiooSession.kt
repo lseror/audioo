@@ -30,6 +30,8 @@ object GaudiooSession {
         val theme: String?,
         val reponseN: Int?,
         val questionTexte: String?,
+        val corrigeId: String?,
+        val natureDetail: String?,
     ) {
         /** Qui parle, au sens de `pour` dans questions.json. */
         val qui: String get() = temoin?.let { GiseleDrive.slug(it) } ?: type.code
@@ -49,6 +51,8 @@ object GaudiooSession {
             theme = it.getString("theme", null),
             reponseN = if (it.contains("reponseN")) it.getInt("reponseN", 0) else null,
             questionTexte = it.getString("questionTexte", null),
+            corrigeId = it.getString("corrigeId", null),
+            natureDetail = it.getString("natureDetail", null),
         )
     }
 
@@ -65,6 +69,19 @@ object GaudiooSession {
             p(ctx).edit().putString("questionId", question.id).putString("theme", question.theme)
                 .putInt("reponseN", n).putString("questionTexte", question.texte).commit()
         }
+    }
+
+    /**
+     * Correction parlée de [origine] : toujours la parole de Laurent, avec son
+     * propre enregistrement_id ; question et numéro recopiés de l'origine.
+     */
+    fun commencerCorrection(ctx: Context, origine: Captation, detail: String?, questionTexte: String?) {
+        commencer(ctx, TypeEnregistrement.LAURENT, null)
+        p(ctx).edit().putString("corrigeId", origine.id).putString("natureDetail", detail)
+            .putString("questionId", origine.questionId).putString("theme", origine.theme)
+            .putString("questionTexte", questionTexte)
+            .apply { origine.reponseN?.let { putInt("reponseN", it) } }
+            .commit()
     }
 
     /** Numéro de la partie suivante (une partie par fichier, nouvelle après un arrêt brutal). */

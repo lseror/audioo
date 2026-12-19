@@ -22,8 +22,8 @@ android {
         applicationId = "com.serortech.audioo"
         minSdk = 29
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.0.16"
+        versionCode = 17
+        versionName = "0.0.17"
     }
 
     // Deux applis depuis un même code : Audioo (historique) et Gaudioo (dépôts
@@ -78,6 +78,8 @@ android {
         buildConfig = true
     }
 
+    testOptions { unitTests.isIncludeAndroidResources = true }
+
     packaging {
         resources {
             excludes += setOf(
@@ -114,5 +116,8 @@ dependencies {
     "audiooImplementation"(libs.okhttp)
     debugImplementation(libs.androidx.ui.tooling)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric) // écrans réels sans émulateur
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.ui.test.junit4)
     testImplementation(libs.org.json) // org.json d'Android est un bouchon en test JVM
 }

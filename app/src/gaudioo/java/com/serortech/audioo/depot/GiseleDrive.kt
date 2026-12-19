@@ -22,7 +22,8 @@ import com.google.api.services.drive.model.File as DriveFile
  * - dossier « Gisele/Depots-Gaudioo » retrouvé par properties.gisele_role='depots' ;
  * - nom <debut UTC>_<type>[_<temoin-slug>]_<sha256[:8]>.ogg, OGG tel quel ;
  * - métadonnées en `properties` PUBLIQUES (Gisele les lit) ;
- * - idempotence par properties.sha256 ; envoi résumable ;
+ * - idempotence par enregistrement_id + partie + sha256 (deux textes courts
+ *   identiques ont le même sha256) ; envoi résumable ;
  * - accusé : Gisele pose properties.gisele_ack=<sha256> après double copie.
  */
 class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
@@ -52,27 +53,30 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
         return createFolder("Depots-Gaudioo", ROLE_DEPOTS, racine)
     }
 
-    fun findBySha(sha: String): DriveFile? =
+    private fun dejaDepose(d: Depot): DriveFile? =
         drive.files().list()
-            .setQ("trashed=false and properties has { key='sha256' and value='$sha' }")
+            .setQ("trashed=false and properties has { key='sha256' and value='${d.sha256}' }" +
+                " and properties has { key='enregistrement_id' and value='${d.recordingId}' }" +
+                " and properties has { key='partie' and value='${d.partie}' }")
             .setSpaces("drive").setFields("files(id,name)").execute().files.firstOrNull()
 
     /** Envoie le fichier (ou retrouve un envoi précédent) ; rend (id, nom Drive). */
     fun deposer(d: Depot): Pair<String, String> {
-        val sha = requireNotNull(d.sha256)
-        findBySha(sha)?.let { return it.id to it.name }
+        requireNotNull(d.sha256)
+        dejaDepose(d)?.let { return it.id to it.name }
         val folder = ensureDepotFolder()
         val name = nomDrive(d)
+        val mime = if (d.texte) MIME_TEXTE else MIME_OGG
         val meta = DriveFile().apply {
             this.name = name
-            mimeType = MIME_OGG
+            mimeType = mime
             parents = listOf(folder)
             properties = proprietes(d)
         }
         val input = ctx.contentResolver.openInputStream(Uri.parse(d.uri))
             ?: error("openInputStream null pour ${d.uri}")
         input.use {
-            val content = InputStreamContent(MIME_OGG, it).setLength(requireNotNull(d.taille))
+            val content = InputStreamContent(mime, it).setLength(requireNotNull(d.taille))
             val req = drive.files().create(meta, content).setFields("id,name")
             req.mediaHttpUploader.isDirectUploadEnabled = false // résumable
             val f = req.execute()
@@ -94,6 +98,21 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
         java.io.ByteArrayOutputStream().also { drive.files().get(driveId).executeMediaAndDownloadTo(it) }
             .toString("UTF-8")
 
+    /** Tous les fichiers visibles portant properties[cle]=valeur, avec leurs properties. Lecture seule. */
+    fun lister(cle: String, valeur: String): List<FichierDrive> {
+        val res = mutableListOf<FichierDrive>()
+        var page: String? = null
+        do {
+            val r = drive.files().list()
+                .setQ("trashed=false and properties has { key='$cle' and value='$valeur' }")
+                .setSpaces("drive").setPageSize(1000).setPageToken(page)
+                .setFields("nextPageToken,files(id,name,modifiedTime,properties)").execute()
+            r.files.mapTo(res) { FichierDrive(it.id, it.name, it.modifiedTime?.value ?: 0L, it.properties.orEmpty()) }
+            page = r.nextPageToken
+        } while (page != null)
+        return res
+    }
+
     /** properties.gisele_ack du fichier déposé, ou null. */
     fun accuse(driveId: String): String? =
         drive.files().get(driveId).setFields("properties").execute().properties?.get("gisele_ack")
@@ -101,14 +120,17 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
     companion object {
         const val SCHEMA = "gaudioo-v1"
         const val ROLE_QUESTIONS = "questions"
+        const val NATURE_CORRECTION = "correction"
         const val ROLE_DEPOTS = "depots"
         private const val ROLE_RACINE = "racine"
         private const val FOLDER_MIME = "application/vnd.google-apps.folder"
         private const val MIME_OGG = "audio/ogg"
+        private const val MIME_TEXTE = "text/plain"
         /** Drive : clé + valeur ≤ 124 octets UTF-8 par propriété. */
         private const val PROP_MAX = 124
 
         private fun utc(fmt: String) = SimpleDateFormat(fmt, Locale.US).apply { timeZone = TimeZone.getTimeZone("UTC") }
+        fun deIso(s: String): Long? = runCatching { utc("yyyy-MM-dd'T'HH:mm:ss'Z'").parse(s)?.time }.getOrNull()
         fun iso(ms: Long): String = utc("yyyy-MM-dd'T'HH:mm:ss'Z'").format(Date(ms))
 
         fun slug(s: String): String =
@@ -118,7 +140,7 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
         fun nomDrive(d: Depot): String {
             val t = utc("yyyyMMdd'T'HHmmss'Z'").format(Date(d.debutMs))
             val temoin = d.temoin?.let { "_" + slug(it) }?.takeIf { it.length > 1 } ?: ""
-            return "${t}_${d.type}${temoin}_${d.sha256!!.take(8)}.ogg"
+            return "${t}_${d.type}${temoin}_${d.sha256!!.take(8)}.${if (d.texte) "txt" else "ogg"}"
         }
 
         private fun tronque(key: String, v: String): String {
@@ -132,8 +154,6 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
                 "schema" to SCHEMA,
                 "type" to d.type,
                 "debut" to iso(d.debutMs),
-                "fin" to iso(requireNotNull(d.finMs)),
-                "duree_s" to requireNotNull(d.dureeS).toString(),
                 "sha256" to requireNotNull(d.sha256),
                 "taille_o" to requireNotNull(d.taille).toString(),
                 "device" to "${Build.MANUFACTURER} ${Build.MODEL}",
@@ -141,6 +161,15 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
                 "enregistrement_id" to d.recordingId,
                 "partie" to d.partie.toString(),
             )
+            if (!d.texte) {
+                m["fin"] = iso(requireNotNull(d.finMs))
+                m["duree_s"] = requireNotNull(d.dureeS).toString()
+            }
+            if (d.corrigeId != null) {
+                m["nature"] = NATURE_CORRECTION
+                m["corrige_enregistrement_id"] = d.corrigeId
+                d.natureDetail?.let { m["nature_detail"] = it }
+            }
             if (d.type == TypeEnregistrement.TEMOIN.code) {
                 m["temoin"] = requireNotNull(d.temoin)
                 m["consentement"] = "oral_enregistre"
