@@ -12,8 +12,9 @@ import android.util.Log
 import com.serortech.audioo.audio.CallStateListener
 import com.serortech.audioo.audio.RecordingEngine
 import com.serortech.audioo.audio.SessionFileManager
-import com.serortech.audioo.drive.UploadWorker
+import com.serortech.audioo.flavor.Flavor
 import com.serortech.audioo.notif.NotificationHelper
+import com.serortech.audioo.util.LiveAudio
 import com.serortech.audioo.util.RecordingState
 
 class VoiceRecorderService : Service() {
@@ -28,6 +29,20 @@ class VoiceRecorderService : Service() {
     private var sessionStartedAt: Long = 0L
     private var currentFilename: String = "—"
     private var pausedAt: Long = 0L
+    private var lastTickAt: Long = 0L
+
+    /** Niveau micro pour l'interface + battement de cœur de la saveur. */
+    private val levelRunnable = object : Runnable {
+        override fun run() {
+            LiveAudio.setLevel(engine.maxAmplitude() / 32767f)
+            val now = System.currentTimeMillis()
+            if (now - lastTickAt >= TICK_MS) {
+                lastTickAt = now
+                try { Flavor.onTick(applicationContext, now) } catch (e: Exception) { Log.e(TAG, "onTick", e) }
+            }
+            handler.postDelayed(this, LEVEL_POLL_MS)
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()
@@ -39,6 +54,10 @@ class VoiceRecorderService : Service() {
             onCallStarted = ::handleCallStarted,
             onCallEnded = ::handleCallEnded,
         )
+        // Saveur : reprise des segments laissés ouverts par un arrêt brutal.
+        try { Flavor.onServiceCreated(applicationContext) } catch (e: Exception) {
+            Log.e(TAG, "onServiceCreated failed", e)
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -49,7 +68,15 @@ class VoiceRecorderService : Service() {
                 stopSelf()
                 return START_NOT_STICKY
             }
-            else -> startRecording()
+            else -> {
+                // Relance système (START_STICKY, intent null) après un kill : on ne
+                // reprend que si l'utilisateur n'avait pas demandé l'arrêt entre-temps.
+                if (intent == null && !RecordingState.wasRecording(this)) {
+                    stopSelf()
+                    return START_NOT_STICKY
+                }
+                startRecording()
+            }
         }
         return START_STICKY
     }
@@ -61,16 +88,27 @@ class VoiceRecorderService : Service() {
             text = "Démarrage…",
             startTimeMs = System.currentTimeMillis(),
         )
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NotificationHelper.NOTIF_ID,
-                initial,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
-            )
-        } else {
-            startForeground(NotificationHelper.NOTIF_ID, initial)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NotificationHelper.NOTIF_ID,
+                    initial,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE,
+                )
+            } else {
+                startForeground(NotificationHelper.NOTIF_ID, initial)
+            }
+        } catch (e: Exception) {
+            // Redémarrage système hors premier plan refusé (Android 14) :
+            // même repli qu'au boot, notification « tape pour reprendre ».
+            Log.e(TAG, "startForeground refused, falling back to resume notification", e)
+            notif.showResume()
+            stopSelf()
+            return
         }
         RecordingState.setRecording(this, true)
+        LiveAudio.setRecording(true)
+        handler.post(levelRunnable)
         notif.cancelResume()
         beginNewSession()
         callListener.start()
@@ -82,8 +120,9 @@ class VoiceRecorderService : Service() {
             engine.start(entry.fd)
             sessionStartedAt = System.currentTimeMillis()
             currentFilename = entry.filename
+            Flavor.onSegmentStarted(applicationContext, entry.uri, entry.filename, sessionStartedAt)
             notif.update(TITLE_RECORDING, entry.filename, sessionStartedAt)
-            handler.postDelayed(rotationRunnable, SESSION_DURATION_MS)
+            if (Flavor.SPLIT_SESSIONS) handler.postDelayed(rotationRunnable, SESSION_DURATION_MS)
         } catch (e: Exception) {
             Log.e(TAG, "beginNewSession failed", e)
             stopAll()
@@ -130,7 +169,7 @@ class VoiceRecorderService : Service() {
         }
         val pauseDuration = if (pausedAt > 0L) System.currentTimeMillis() - pausedAt else 0L
         pausedAt = 0L
-        if (pauseDuration >= CALL_LONG_THRESHOLD_MS) {
+        if (Flavor.SPLIT_SESSIONS && pauseDuration >= CALL_LONG_THRESHOLD_MS) {
             closeAndUploadCurrent()
             beginNewSession()
         } else {
@@ -141,6 +180,7 @@ class VoiceRecorderService : Service() {
                 return
             }
             notif.update(TITLE_RECORDING, currentFilename, sessionStartedAt)
+            if (!Flavor.SPLIT_SESSIONS) return
             val elapsed = System.currentTimeMillis() - sessionStartedAt
             val remaining = (SESSION_DURATION_MS - elapsed).coerceAtLeast(1_000L)
             handler.postDelayed(rotationRunnable, remaining)
@@ -149,7 +189,7 @@ class VoiceRecorderService : Service() {
 
     private fun enqueueUpload(uri: Uri, name: String) {
         try {
-            UploadWorker.enqueue(applicationContext, uri, name)
+            Flavor.onSegmentFinalized(applicationContext, uri, name, System.currentTimeMillis())
             Log.i(TAG, "upload queued: $name")
         } catch (e: Exception) {
             Log.e(TAG, "enqueueUpload failed for $name", e)
@@ -159,6 +199,8 @@ class VoiceRecorderService : Service() {
     private fun stopAll() {
         callListener.stop()
         handler.removeCallbacks(rotationRunnable)
+        handler.removeCallbacks(levelRunnable)
+        LiveAudio.setRecording(false)
         closeAndUploadCurrent()
     }
 
@@ -174,8 +216,10 @@ class VoiceRecorderService : Service() {
         const val ACTION_STOP = "com.serortech.audioo.action.STOP"
         const val SESSION_DURATION_MS = 20L * 60 * 1000
         const val CALL_LONG_THRESHOLD_MS = 30_000L
-        private const val TITLE_RECORDING = "Audioo — recording"
-        private const val TITLE_PAUSED = "Audioo — paused (call)"
+        private const val TITLE_RECORDING = "${Flavor.NAME} — recording"
+        private const val TITLE_PAUSED = "${Flavor.NAME} — paused (call)"
+        private const val LEVEL_POLL_MS = 60L
+        private const val TICK_MS = 5_000L
         private const val TAG = "VoiceRecorderSvc"
     }
 }
