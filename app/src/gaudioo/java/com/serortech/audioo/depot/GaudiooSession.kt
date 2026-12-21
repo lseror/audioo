@@ -24,8 +24,8 @@ object GaudiooSession {
         val temoin: String?,
         val recordingId: String,
         val partie: Int,
-        val consentT: Int?,
-        val consentPartie: Int?,
+        /** Case d'accord du témoin cochée (ms UTC), avant le démarrage ; null hors témoin. */
+        val consentLeMs: Long?,
         val questionId: String?,
         val theme: String?,
         val reponseN: Int?,
@@ -45,8 +45,7 @@ object GaudiooSession {
             temoin = it.getString("temoin", null),
             recordingId = it.getString("recordingId", null) ?: UUID.randomUUID().toString(),
             partie = it.getInt("partie", 0),
-            consentT = if (it.contains("consentT")) it.getInt("consentT", 0) else null,
-            consentPartie = if (it.contains("consentPartie")) it.getInt("consentPartie", 0) else null,
+            consentLeMs = if (it.contains("consentLeMs")) it.getLong("consentLeMs", 0) else null,
             questionId = it.getString("questionId", null),
             theme = it.getString("theme", null),
             reponseN = if (it.contains("reponseN")) it.getInt("reponseN", 0) else null,
@@ -57,12 +56,14 @@ object GaudiooSession {
     }
 
     /** Nouveau choix utilisateur, juste avant « Enregistrer » (libre) ou « Répondre » ([question]). */
-    fun commencer(ctx: Context, type: TypeEnregistrement, temoin: String?, question: Question? = null) {
+    fun commencer(ctx: Context, type: TypeEnregistrement, temoin: String?, question: Question? = null, consentLeMs: Long? = null) {
+        require(type != TypeEnregistrement.TEMOIN || consentLeMs != null) { "témoin sans accord" }
         p(ctx).edit().clear()
             .putString("type", type.code)
             .putString("temoin", temoin?.trim()?.takeIf { type == TypeEnregistrement.TEMOIN && it.isNotEmpty() })
             .putString("recordingId", UUID.randomUUID().toString())
             .putInt("partie", 0)
+            .apply { if (type == TypeEnregistrement.TEMOIN) putLong("consentLeMs", consentLeMs!!) }
             .commit()
         if (question != null) {
             val n = Reponses.nombre(ctx, courant(ctx).qui, question.id) + 1
@@ -89,9 +90,5 @@ object GaudiooSession {
         val n = p(ctx).getInt("partie", 0) + 1
         p(ctx).edit().putInt("partie", n).commit()
         return n
-    }
-
-    fun noterConsentement(ctx: Context, t: Int, partie: Int) {
-        p(ctx).edit().putInt("consentT", t).putInt("consentPartie", partie).commit()
     }
 }

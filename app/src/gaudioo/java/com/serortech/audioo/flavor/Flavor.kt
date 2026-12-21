@@ -72,7 +72,7 @@ object Flavor {
             id = UUID.randomUUID().toString(), uri = uri.toString(), filename = filename,
             type = c.type.code, temoin = c.temoin, recordingId = c.recordingId, partie = partie,
             debutMs = startedAtMs, lastAliveMs = startedAtMs,
-            consentT = c.consentT, consentPartie = c.consentPartie,
+            consentLeMs = c.consentLeMs,
             questionId = c.questionId, theme = c.theme, reponseN = c.reponseN,
             corrigeId = c.corrigeId, natureDetail = c.natureDetail,
         ))
@@ -96,21 +96,6 @@ object Flavor {
     /** Segment en cours d'enregistrement (au plus un). */
     fun enCours(ctx: Context): Depot? = DepotStore.all(ctx).lastOrNull { it.state == Depot.RECORDING }
 
-    /** « Le témoin donne son accord » : seconde dans la partie en cours. */
-    fun noterConsentement(ctx: Context, nowMs: Long): Int? {
-        val d = enCours(ctx) ?: return null
-        val t = ((nowMs - d.debutMs) / 1000).toInt()
-        GaudiooSession.noterConsentement(ctx, t, d.partie)
-        DepotStore.update(ctx, d.id) { it.copy(consentT = t, consentPartie = d.partie) }
-        return t
-    }
-
-    /** Consentement saisi après coup pour un enregistrement bloqué. */
-    fun consentementApresCoup(ctx: Context, id: String, t: Int) {
-        val d = DepotStore.update(ctx, id) { it.copy(consentT = t, consentPartie = it.partie, state = Depot.READY) } ?: return
-        DepotWorker.enqueue(ctx, d.id)
-    }
-
     /** sha256, taille, durée ; puis READY (envoi) ou BLOCKED_CONSENT (témoin sans accord). */
     private fun preparer(ctx: Context, d0: Depot) {
         val uri = Uri.parse(d0.uri)
@@ -120,7 +105,7 @@ object Flavor {
             DepotStore.save(ctx, d0); return
         }
         val duree = dureeS(ctx, uri) ?: (((d0.finMs ?: d0.debutMs) - d0.debutMs) / 1000).toInt()
-        val bloque = d0.type == TypeEnregistrement.TEMOIN.code && d0.consentT == null
+        val bloque = d0.type == TypeEnregistrement.TEMOIN.code && d0.consentLeMs == null
         val d = d0.copy(sha256 = sha, taille = taille, dureeS = duree,
             state = if (bloque) Depot.BLOCKED_CONSENT else Depot.READY)
         DepotStore.save(ctx, d)

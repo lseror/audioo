@@ -34,6 +34,19 @@ class GiseleDriveTest {
     @Test fun enregistrementLibreSansQuestion() =
         assertEquals(emptySet<String>(), GiseleDrive.proprietes(complet(null)).keys intersect setOf("question_id", "theme", "reponse_n"))
 
+    /** Accord v3 (case avec Scaleway et Anthropic) : consentement_le ≤ debut, même format ISO. */
+    @Test fun accordTemoinCaseCochee() {
+        val d = depot("temoin", "Hélène").copy(finMs = 1_734_355_830_000L, dureeS = 30, taille = 10L,
+            consentLeMs = 1_734_355_795_000L)
+        val p = GiseleDrive.proprietes(d)
+        assertEquals("case_cochee", p["consentement"])
+        assertEquals("v3", p["consentement_version"])
+        assertEquals("2024-12-16T13:29:55Z", p["consentement_le"])
+        assertEquals(true, p["consentement_le"]!! <= p["debut"]!!)
+        assertEquals(emptySet<String>(), p.keys intersect setOf("consentement_t_s", "consentement_partie"))
+        assertEquals(d, Depot.fromJson(d.toJson()))
+    }
+
     @Test fun ficheRelueAvecQuestion() {
         val d = complet("pere-soiree-ensemble")
         assertEquals(d, Depot.fromJson(d.toJson()))

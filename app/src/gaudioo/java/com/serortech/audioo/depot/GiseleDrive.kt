@@ -172,9 +172,9 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
             }
             if (d.type == TypeEnregistrement.TEMOIN.code) {
                 m["temoin"] = requireNotNull(d.temoin)
-                m["consentement"] = "oral_enregistre"
-                m["consentement_t_s"] = requireNotNull(d.consentT).toString()
-                m["consentement_partie"] = requireNotNull(d.consentPartie).toString()
+                m["consentement"] = Accord.MODE
+                m["consentement_version"] = Accord.VERSION
+                m["consentement_le"] = iso(requireNotNull(d.consentLeMs))
             }
             if (d.questionId != null) {
                 m["question_id"] = d.questionId

@@ -3,6 +3,9 @@ package com.serortech.audioo
 import android.Manifest
 import android.content.Context
 import android.content.Intent
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.common.api.ApiException
+import com.google.android.gms.common.api.CommonStatusCodes
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
@@ -15,6 +18,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -22,9 +26,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -45,18 +50,20 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.serortech.audioo.depot.Accord
 import com.serortech.audioo.depot.AccuseWorker
 import com.serortech.audioo.depot.Depot
 import com.serortech.audioo.depot.DepotStore
+import com.serortech.audioo.depot.DepotWorker
 import com.serortech.audioo.depot.GaudiooSession
 import com.serortech.audioo.depot.GiseleDrive
 import com.serortech.audioo.depot.Question
@@ -150,9 +157,14 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
         granted = r.values.all { it }
     }
     var signedInEmail by remember { mutableStateOf(if (DriveAuth.isSignedInWithDrive(ctx)) DriveAuth.lastAccount(ctx)?.email else null) }
-    val signInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+    var erreurConnexion by remember { mutableStateOf<String?>(null) }
+    val signInLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        erreurConnexion = erreurSignIn(r.data)
         signedInEmail = if (DriveAuth.isSignedInWithDrive(ctx)) DriveAuth.lastAccount(ctx)?.email else null
+        if (signedInEmail == null && erreurConnexion == null) erreurConnexion = "Connexion Google : accès au Drive non accordé."
         if (signedInEmail != null) {
+            erreurConnexion = null
+            DepotWorker.relancerTout(ctx)
             AccuseWorker.maintenant(ctx)
             QuestionsStore.rafraichirAsync(ctx)
             ReleveStore.rafraichirAsync(ctx)
@@ -163,14 +175,14 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
     val courant = remember { GaudiooSession.courant(ctx) }
     var type by remember { mutableStateOf(courant.type) }
     var temoin by remember { mutableStateOf(courant.temoin ?: "") }
-    var consentT by remember { mutableStateOf<Int?>(null) }
+    // Case d'accord du témoin : jamais mémorisée d'un enregistrement à l'autre.
+    var accordLeMs by remember { mutableStateOf<Long?>(null) }
     var depots by remember { mutableStateOf(DepotStore.all(ctx)) }
     var erreur by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         while (true) {
             depots = DepotStore.all(ctx)
-            consentT = Flavor.enCours(ctx)?.consentT
             delay(1500)
         }
     }
@@ -182,7 +194,12 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
             erreur = "Saisir le nom du témoin."
             return
         }
-        GaudiooSession.commencer(ctx, type, temoin, question)
+        if (type == TypeEnregistrement.TEMOIN && accordLeMs == null) {
+            erreur = "Le témoin doit cocher la case d'accord."
+            return
+        }
+        GaudiooSession.commencer(ctx, type, temoin, question, accordLeMs)
+        accordLeMs = null
         MainActivity.demarrer(ctx)
     }
 
@@ -206,7 +223,7 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
             TypeEnregistrement.entries.forEach { t ->
                 FilterChip(
                     selected = type == t,
-                    onClick = { if (!recording) type = t },
+                    onClick = { if (!recording) { type = t; accordLeMs = null } },
                     enabled = !recording,
                     label = { Text(t.libelle) },
                 )
@@ -215,26 +232,41 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
         if (type == TypeEnregistrement.TEMOIN) {
             OutlinedTextField(
                 value = temoin,
-                onValueChange = { temoin = it },
+                onValueChange = { temoin = it; accordLeMs = null },
                 enabled = !recording,
                 label = { Text("Nom du témoin") },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
+            if (!recording) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().toggleable(
+                        value = accordLeMs != null,
+                        role = Role.Checkbox,
+                        onValueChange = { accordLeMs = if (it) System.currentTimeMillis() else null },
+                    ),
+                ) {
+                    Checkbox(checked = accordLeMs != null, onCheckedChange = null)
+                    Text(Accord.TEXTE, style = MaterialTheme.typography.bodyLarge)
+                }
+            }
         }
+        val pret = type != TypeEnregistrement.TEMOIN || (accordLeMs != null && temoin.isNotBlank())
 
         val qui = when (type) {
             TypeEnregistrement.LAURENT -> type.code
             TypeEnregistrement.TEMOIN -> GiseleDrive.slug(temoin).takeIf { it.isNotEmpty() }
             TypeEnregistrement.BANDE_SON -> null
         }
-        if (!recording && qui != null) SectionQuestions(qui, onRepondre = { enregistrer(it) })
+        if (!recording && qui != null) SectionQuestions(qui, actif = pret, onRepondre = { enregistrer(it) })
 
         Button(
             onClick = {
                 erreur = null
                 if (recording) MainActivity.arreter(ctx) else enregistrer(null)
             },
+            enabled = recording || pret,
             shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = if (recording) Color.DarkGray else ROUGE, contentColor = Color.White),
             modifier = Modifier.size(150.dp),
@@ -250,22 +282,30 @@ fun GaudiooAccueil(modifier: Modifier = Modifier) {
             )
             if (c.corrigeId != null) Text("Correction d'une réponse : l'original est conservé.", style = MaterialTheme.typography.bodyMedium)
             c.questionTexte?.let { Text(it, style = MaterialTheme.typography.titleMedium) }
-            if (c.type == TypeEnregistrement.TEMOIN) {
-                if (consentT == null) {
-                    OutlinedButton(
-                        onClick = { consentT = Flavor.noterConsentement(ctx, System.currentTimeMillis()) },
-                        modifier = Modifier.fillMaxWidth(),
-                    ) { Text("Le témoin vient de donner son accord") }
-                } else {
-                    Text("Accord du témoin noté à %d:%02d".format(consentT!! / 60, consentT!! % 60))
-                }
-            }
+            if (c.type == TypeEnregistrement.TEMOIN) Text("Accord du témoin donné (case cochée).")
         }
 
-        EtatDepots(depots, onConsentement = { id, t -> Flavor.consentementApresCoup(ctx, id, t); depots = DepotStore.all(ctx) })
+        EtatDepots(depots)
 
+        erreurConnexion?.let { Text(it, color = ROUGE, style = MaterialTheme.typography.bodySmall) }
         if (signedInEmail != null) {
             Text("Drive : $signedInEmail", style = MaterialTheme.typography.bodySmall)
+            // Un dépôt n'est lisible que par le compte qui l'a envoyé (drive.file) :
+            // changer de compte avant l'accusé laisserait le fichier sans accusé.
+            val attente = depots.count { it.state == Depot.DEPOSITED }
+            if (!recording) {
+                TextButton(
+                    onClick = {
+                        DriveAuth.signInClient(ctx).signOut().addOnCompleteListener {
+                            signedInEmail = null
+                            signInLauncher.launch(DriveAuth.signInClient(ctx).signInIntent)
+                        }
+                    },
+                    enabled = attente == 0,
+                ) { Text("Changer de compte") }
+                if (attente > 0) Text("Changement de compte possible après l'accusé de Gisele ($attente en attente).",
+                    style = MaterialTheme.typography.bodySmall)
+            }
         } else {
             Button(
                 onClick = { signInLauncher.launch(DriveAuth.signInClient(ctx).signInIntent) },
@@ -309,7 +349,7 @@ fun FormeOnde(modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun EtatDepots(depots: List<Depot>, onConsentement: (String, Int) -> Unit) {
+fun EtatDepots(depots: List<Depot>) {
     val prets = depots.count { it.state == Depot.READY }
     val deposes = depots.count { it.state == Depot.DEPOSITED }
     val bloques = depots.filter { it.state == Depot.BLOCKED_CONSENT }
@@ -317,22 +357,16 @@ fun EtatDepots(depots: List<Depot>, onConsentement: (String, Int) -> Unit) {
         Text("À envoyer : $prets · Envoyés, attente accusé Gisele : $deposes", style = MaterialTheme.typography.bodySmall)
         Text("Un fichier n'est effacé du téléphone qu'après l'accusé de Gisele.", style = MaterialTheme.typography.bodySmall)
         bloques.forEach { d ->
-            var saisie by remember(d.id) { mutableStateOf("") }
-            Text("Bloqué, accord du témoin manquant : ${d.temoin} (${d.filename})", color = ROUGE,
-                style = MaterialTheme.typography.bodySmall)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = saisie, onValueChange = { saisie = it }, singleLine = true,
-                    label = { Text("Accord à (mm:ss)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.weight(1f),
-                )
-                Button(onClick = {
-                    val p = saisie.split(":").mapNotNull { it.trim().toIntOrNull() }
-                    val t = when (p.size) { 1 -> p[0]; 2 -> p[0] * 60 + p[1]; else -> null }
-                    if (t != null) onConsentement(d.id, t)
-                }) { Text("Valider") }
-            }
+            Text("Bloqué, accord du témoin manquant : ${d.temoin} (${d.filename}). Gardé sur le téléphone, jamais envoyé.",
+                color = ROUGE, style = MaterialTheme.typography.bodySmall)
         }
     }
+}
+
+/** Échec de connexion Google, avec son code ; null si la connexion a abouti. */
+fun erreurSignIn(data: Intent?): String? = try {
+    GoogleSignIn.getSignedInAccountFromIntent(data).getResult(ApiException::class.java)
+    null
+} catch (e: ApiException) {
+    "Connexion Google échouée : code ${e.statusCode} (${CommonStatusCodes.getStatusCodeString(e.statusCode)})."
 }

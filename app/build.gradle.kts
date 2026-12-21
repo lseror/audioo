@@ -22,8 +22,8 @@ android {
         applicationId = "com.serortech.audioo"
         minSdk = 29
         targetSdk = 34
-        versionCode = 17
-        versionName = "0.0.17"
+        versionCode = 18
+        versionName = "0.0.18"
     }
 
     // Deux applis depuis un même code : Audioo (historique) et Gaudioo (dépôts
@@ -78,7 +78,11 @@ android {
         buildConfig = true
     }
 
-    testOptions { unitTests.isIncludeAndroidResources = true }
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+        // Une JVM par classe de test : les objets singletons (ReleveStore…) ne passent pas d'un écran à l'autre.
+        unitTests.all { it.forkEvery = 1 }
+    }
 
     packaging {
         resources {

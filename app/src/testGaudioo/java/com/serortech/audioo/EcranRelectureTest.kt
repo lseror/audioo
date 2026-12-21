@@ -18,6 +18,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import com.serortech.audioo.depot.Corrections
 import com.serortech.audioo.depot.Depot
 import com.serortech.audioo.depot.DepotStore
@@ -78,6 +79,8 @@ class EcranRelectureTest {
 
     @Test fun relirePuisCorriger() {
         semer()
+        // Instance d'un test précédent de la même classe : remplacée.
+        WorkManagerImpl.setDelegate(null)
         WorkManager.initialize(ctx, Configuration.Builder().build())
         shadowOf(ctx).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.POST_NOTIFICATIONS)
