@@ -22,8 +22,8 @@ android {
         applicationId = "com.serortech.audioo"
         minSdk = 29
         targetSdk = 34
-        versionCode = 18
-        versionName = "0.0.18"
+        versionCode = 19
+        versionName = "0.0.19"
     }
 
     // Deux applis depuis un même code : Audioo (historique) et Gaudioo (dépôts
