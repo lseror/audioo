@@ -22,8 +22,8 @@ data class Depot(
     val debutMs: Long,
     val finMs: Long? = null,
     val lastAliveMs: Long? = null,
-    val consentT: Int? = null,
-    val consentPartie: Int? = null,
+    /** Accord du témoin : case cochée à cet instant (ms UTC), avant l'enregistrement. */
+    val consentLeMs: Long? = null,
     val state: String = RECORDING,
     val sha256: String? = null,
     val taille: Long? = null,
@@ -45,7 +45,7 @@ data class Depot(
         put("id", id); put("uri", uri); put("filename", filename); put("type", type)
         putOpt("temoin", temoin); put("recordingId", recordingId); put("partie", partie)
         put("debutMs", debutMs); putOpt("finMs", finMs); putOpt("lastAliveMs", lastAliveMs)
-        putOpt("consentT", consentT); putOpt("consentPartie", consentPartie); put("state", state)
+        putOpt("consentLeMs", consentLeMs); put("state", state)
         putOpt("sha256", sha256); putOpt("taille", taille); putOpt("dureeS", dureeS)
         putOpt("driveId", driveId); putOpt("driveName", driveName)
         putOpt("questionId", questionId); putOpt("theme", theme); putOpt("reponseN", reponseN)
@@ -67,8 +67,8 @@ data class Depot(
             type = o.getString("type"), temoin = o.optStrOrNull("temoin"),
             recordingId = o.getString("recordingId"), partie = o.getInt("partie"),
             debutMs = o.getLong("debutMs"), finMs = o.optLongOrNull("finMs"),
-            lastAliveMs = o.optLongOrNull("lastAliveMs"), consentT = o.optIntOrNull("consentT"),
-            consentPartie = o.optIntOrNull("consentPartie"), state = o.getString("state"),
+            lastAliveMs = o.optLongOrNull("lastAliveMs"), consentLeMs = o.optLongOrNull("consentLeMs"),
+            state = o.getString("state"),
             sha256 = o.optStrOrNull("sha256"), taille = o.optLongOrNull("taille"),
             dureeS = o.optIntOrNull("dureeS"), driveId = o.optStrOrNull("driveId"),
             driveName = o.optStrOrNull("driveName"), questionId = o.optStrOrNull("questionId"),

@@ -102,8 +102,9 @@ fun EcranRelecture(onEnregistre: () -> Unit) {
             captations.forEach { carte(it, true) }
         } else {
             val reponses = captations.filter { it.questionId != null }.groupBy { it.questionId!! }
-            // Questions closes comprises : leurs réponses restent à relire.
-            questions?.questions.orEmpty().sortedWith(compareBy({ it.ordre }, { it.id })).groupBy { it.theme }
+            // Question close : affichée seulement si une réponse rattachée reste à relire.
+            questions?.questions.orEmpty().filter { it.active || reponses[it.id] != null }
+                .sortedWith(compareBy({ it.ordre }, { it.id })).groupBy { it.theme }
                 .forEach { (theme, qs) ->
                     Text(questions?.themes?.get(theme) ?: theme, style = MaterialTheme.typography.titleLarge)
                     qs.forEach { q ->

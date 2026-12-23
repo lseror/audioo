@@ -50,6 +50,18 @@ class DepotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
                 .build()
             WorkManager.getInstance(ctx).enqueueUniqueWork("depot-$id", ExistingWorkPolicy.KEEP, req)
         }
+
+        /** Connexion obtenue : relance tout envoi prêt, sans attendre la fin du backoff. */
+        fun relancerTout(ctx: Context) {
+            DepotStore.all(ctx).filter { it.state == Depot.READY }.forEach { d ->
+                val req = OneTimeWorkRequestBuilder<DepotWorker>()
+                    .setInputData(Data.Builder().putString(KEY_ID, d.id).build())
+                    .setConstraints(reseau)
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                    .build()
+                WorkManager.getInstance(ctx).enqueueUniqueWork("depot-${d.id}", ExistingWorkPolicy.REPLACE, req)
+            }
+        }
     }
 }
 

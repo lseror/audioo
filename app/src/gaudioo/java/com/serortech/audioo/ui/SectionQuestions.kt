@@ -31,7 +31,7 @@ import com.serortech.audioo.depot.Reponses
  * seul), puis toutes les questions par thème. Masqué pendant un enregistrement.
  */
 @Composable
-fun SectionQuestions(qui: String, onRepondre: (Question) -> Unit) {
+fun SectionQuestions(qui: String, actif: Boolean = true, onRepondre: (Question) -> Unit) {
     val ctx = LocalContext.current
     val contenu by QuestionsStore.contenu.collectAsState()
     val erreur by QuestionsStore.erreur.collectAsState()
@@ -50,7 +50,7 @@ fun SectionQuestions(qui: String, onRepondre: (Question) -> Unit) {
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (courante != null) {
             Text("Gisele te demande", style = MaterialTheme.typography.titleSmall)
-            CarteQuestion(courante, Reponses.nombre(ctx, qui, courante.id), ecouter, repondre)
+            CarteQuestion(courante, Reponses.nombre(ctx, qui, courante.id), ecouter, repondre, actif)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             TextButton(onClick = { deplie = !deplie }, enabled = liste.isNotEmpty()) {
@@ -71,14 +71,14 @@ fun SectionQuestions(qui: String, onRepondre: (Question) -> Unit) {
         if (deplie) {
             liste.groupBy { it.theme }.forEach { (theme, questions) ->
                 Text(q?.themes?.get(theme) ?: theme, style = MaterialTheme.typography.titleSmall)
-                questions.forEach { CarteQuestion(it, Reponses.nombre(ctx, qui, it.id), ecouter, repondre) }
+                questions.forEach { CarteQuestion(it, Reponses.nombre(ctx, qui, it.id), ecouter, repondre, actif) }
             }
         }
     }
 }
 
 @Composable
-private fun CarteQuestion(q: Question, reponses: Int, onEcouter: ((Question) -> Unit)?, onRepondre: (Question) -> Unit) {
+private fun CarteQuestion(q: Question, reponses: Int, onEcouter: ((Question) -> Unit)?, onRepondre: (Question) -> Unit, actif: Boolean) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(q.texte, style = MaterialTheme.typography.bodyLarge)
@@ -88,7 +88,7 @@ private fun CarteQuestion(q: Question, reponses: Int, onEcouter: ((Question) -> 
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (onEcouter != null) OutlinedButton(onClick = { onEcouter(q) }) { Text("Écouter") }
-                Button(onClick = { onRepondre(q) }) { Text("Répondre") }
+                Button(onClick = { onRepondre(q) }, enabled = actif) { Text("Répondre") }
             }
         }
     }

@@ -18,6 +18,7 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.Configuration
 import androidx.work.WorkManager
+import androidx.work.impl.WorkManagerImpl
 import com.serortech.audioo.depot.Corrections
 import com.serortech.audioo.depot.Depot
 import com.serortech.audioo.depot.DepotStore
@@ -58,7 +59,8 @@ class EcranRelectureTest {
         File(ctx.filesDir, "questions.json").writeText("""{"schema":"gisele-questions-v1","maj":"x","en_cours":"q-vide",
             "themes":[{"id":"enfance","titre":"Enfance"}],"questions":[
             {"id":"q-close","theme":"enfance","texte":"Question close ?","pour":["laurent"],"ordre":1,"active":false},
-            {"id":"q-vide","theme":"enfance","texte":"Question ouverte ?","pour":["laurent"],"ordre":2,"active":true}]}""")
+            {"id":"q-vide","theme":"enfance","texte":"Question ouverte ?","pour":["laurent"],"ordre":2,"active":true},
+            {"id":"q-close-vide","theme":"enfance","texte":"Close sans réponse ?","pour":["laurent"],"ordre":3,"active":false}]}""")
     }
 
     private fun attendre(texte: String) =
@@ -78,6 +80,8 @@ class EcranRelectureTest {
 
     @Test fun relirePuisCorriger() {
         semer()
+        // Instance d'un test précédent de la même classe : remplacée.
+        WorkManagerImpl.setDelegate(null)
         WorkManager.initialize(ctx, Configuration.Builder().build())
         shadowOf(ctx).grantPermissions(Manifest.permission.RECORD_AUDIO, Manifest.permission.READ_PHONE_STATE,
             Manifest.permission.POST_NOTIFICATIONS)
@@ -87,6 +91,7 @@ class EcranRelectureTest {
             attendre("Transcription fictive.")
             regle.onNodeWithText("Question close ?").assertIsDisplayed()
             regle.onNodeWithText("Pas encore de réponse.").assertIsDisplayed()
+            regle.onNodeWithText("Close sans réponse ?").assertDoesNotExist()
             regle.onNodeWithText("État : reçu par Gisele").assertIsDisplayed()
 
             // Correction écrite : texte vide refusé, puis fiche liée à l'origine.
