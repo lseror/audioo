@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.TextButton
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.serortech.audioo.depot.Accord
+import com.serortech.audioo.depot.Bloques
 import com.serortech.audioo.depot.AccuseWorker
 import com.serortech.audioo.depot.Depot
 import com.serortech.audioo.depot.DepotStore
@@ -350,16 +352,85 @@ fun FormeOnde(modifier: Modifier = Modifier) {
 
 @Composable
 fun EtatDepots(depots: List<Depot>) {
+    val ctx = LocalContext.current
     val prets = depots.count { it.state == Depot.READY }
     val deposes = depots.count { it.state == Depot.DEPOSITED }
     val bloques = depots.filter { it.state == Depot.BLOCKED_CONSENT }
+    // AOO-46 : geste en cours sur un enregistrement bloqué (accord ou suppression).
+    var accordPour by remember { mutableStateOf<Depot?>(null) }
+    var supprPour by remember { mutableStateOf<Depot?>(null) }
+    var message by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("À envoyer : $prets · Envoyés, attente accusé Gisele : $deposes", style = MaterialTheme.typography.bodySmall)
         Text("Un fichier n'est effacé du téléphone qu'après l'accusé de Gisele.", style = MaterialTheme.typography.bodySmall)
         bloques.forEach { d ->
             Text("Bloqué, accord du témoin manquant : ${d.temoin} (${d.filename}). Gardé sur le téléphone, jamais envoyé.",
                 color = ROUGE, style = MaterialTheme.typography.bodySmall)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { message = null; accordPour = d }) { Text("Donner l'accord") }
+                OutlinedButton(onClick = { message = null; supprPour = d }) { Text("Supprimer du téléphone") }
+            }
         }
+        message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    }
+
+    accordPour?.let { d ->
+        var coche by remember(d.id) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { accordPour = null },
+            title = { Text("Accord du témoin : ${d.temoin}") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(d.filename, style = MaterialTheme.typography.bodySmall)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.fillMaxWidth().toggleable(value = coche, role = Role.Checkbox, onValueChange = { coche = it }),
+                    ) {
+                        Checkbox(checked = coche, onCheckedChange = null)
+                        Text(Accord.TEXTE)
+                    }
+                    Text("Accord donné après l'enregistrement : Gisele le saura.", style = MaterialTheme.typography.bodySmall)
+                }
+            },
+            confirmButton = {
+                Button(enabled = coche, onClick = {
+                    message = if (Bloques.donnerAccord(ctx, d.id) != null) "Accord enregistré : ${d.filename} part chez Gisele."
+                        else "Accord non enregistré : ${d.filename} n'est plus bloqué."
+                    accordPour = null
+                }) { Text("Donner l'accord et envoyer") }
+            },
+            dismissButton = { TextButton(onClick = { accordPour = null }) { Text("Annuler") } },
+        )
+    }
+
+    supprPour?.let { d ->
+        var coche by remember(d.id) { mutableStateOf(false) }
+        AlertDialog(
+            onDismissRequest = { supprPour = null },
+            title = { Text("Supprimer du téléphone") },
+            text = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().toggleable(value = coche, role = Role.Checkbox, onValueChange = { coche = it }),
+                ) {
+                    Checkbox(checked = coche, onCheckedChange = null)
+                    Text("Je supprime définitivement ${d.filename} (témoin ${d.temoin}) du téléphone ; il ne sera jamais envoyé à Gisele.")
+                }
+            },
+            confirmButton = {
+                Button(
+                    enabled = coche,
+                    colors = ButtonDefaults.buttonColors(containerColor = ROUGE, contentColor = Color.White,
+                        disabledContainerColor = Color.White, disabledContentColor = ROUGE),
+                    onClick = {
+                        message = if (Bloques.supprimer(ctx, d.id)) "Supprimé du téléphone : ${d.filename}."
+                            else "Suppression impossible : ${d.filename} est conservé."
+                        supprPour = null
+                    },
+                ) { Text("Valider") }
+            },
+            dismissButton = { TextButton(onClick = { supprPour = null }) { Text("Annuler") } },
+        )
     }
 }
 

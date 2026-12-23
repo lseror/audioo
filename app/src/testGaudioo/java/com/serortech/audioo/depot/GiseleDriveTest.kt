@@ -47,6 +47,18 @@ class GiseleDriveTest {
         assertEquals(d, Depot.fromJson(d.toJson()))
     }
 
+    /** AOO-46 : accord après coup ⇒ case_cochee_apres, consentement_le ≥ fin (règle sc-gisele e687811). */
+    @Test fun accordTemoinApresCoup() {
+        val d = depot("temoin", "test").copy(finMs = 1_734_355_830_000L, dureeS = 30, taille = 10L,
+            consentLeMs = 1_734_355_900_000L, consentApres = true)
+        val p = GiseleDrive.proprietes(d)
+        assertEquals("case_cochee_apres", p["consentement"])
+        assertEquals("v3", p["consentement_version"])
+        assertEquals("2024-12-16T13:31:40Z", p["consentement_le"])
+        assertEquals(true, p["consentement_le"]!! >= p["fin"]!!)
+        assertEquals(d, Depot.fromJson(d.toJson()))
+    }
+
     @Test fun ficheRelueAvecQuestion() {
         val d = complet("pere-soiree-ensemble")
         assertEquals(d, Depot.fromJson(d.toJson()))

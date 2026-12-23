@@ -10,4 +10,6 @@ object Accord {
     /** v2 (case sans mention des sous-traitants) n'a jamais été livrée. */
     const val VERSION = "v3"
     const val MODE = "case_cochee"
+    /** AOO-46 : même texte, case cochée après l'enregistrement ; consentement_le postérieur à debut. */
+    const val MODE_APRES = "case_cochee_apres"
 }
