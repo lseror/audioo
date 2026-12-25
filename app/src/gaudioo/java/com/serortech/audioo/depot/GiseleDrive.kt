@@ -26,7 +26,7 @@ import com.google.api.services.drive.model.File as DriveFile
  *   identiques ont le même sha256) ; envoi résumable ;
  * - accusé : Gisele pose properties.gisele_ack=<sha256> après double copie.
  */
-class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
+class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) : Suppressions.Drive {
 
     private val drive: Drive = Drive.Builder(
         GoogleNetHttpTransport.newTrustedTransport(),
@@ -111,6 +111,20 @@ class GiseleDrive(private val ctx: Context, account: GoogleSignInAccount) {
             page = r.nextPageToken
         } while (page != null)
         return res
+    }
+
+    /** AOO-47 : parties non mises à la corbeille d'un enregistrement (audio et textes). */
+    override fun parties(enregistrementId: String): List<FichierDrive> =
+        lister("enregistrement_id", enregistrementId).filter { it.props["schema"] == SCHEMA }
+
+    /** AOO-47 : ajoute des properties (les autres sont gardées). */
+    override fun poser(fileId: String, props: Map<String, String>) {
+        drive.files().update(fileId, DriveFile().apply { properties = props }).setFields("id").execute()
+    }
+
+    /** AOO-47 : corbeille du Drive, récupérable 30 jours ; jamais de suppression définitive. */
+    override fun corbeille(fileId: String) {
+        drive.files().update(fileId, DriveFile().apply { trashed = true }).setFields("id").execute()
     }
 
     /** properties.gisele_ack du fichier déposé, ou null. */

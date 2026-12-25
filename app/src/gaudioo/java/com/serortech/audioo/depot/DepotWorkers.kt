@@ -25,10 +25,14 @@ class DepotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
         val id = inputData.getString(KEY_ID) ?: return Result.failure()
         val d = DepotStore.get(applicationContext, id) ?: return Result.success()
         if (d.state != Depot.READY) return Result.success()
+        // AOO-47 : Laurent a demandé la suppression, on n'envoie plus.
+        if (Suppressions.demandee(applicationContext, d.recordingId)) return Result.success()
         val account = DriveAuth.lastAccount(applicationContext) ?: return Result.retry()
         return try {
             val (driveId, name) = GiseleDrive(applicationContext, account).deposer(d)
             DepotStore.update(applicationContext, id) { it.copy(state = Depot.DEPOSITED, driveId = driveId, driveName = name) }
+            // Suppression demandée pendant l'envoi : la passe suivante posera la demande sur ce fichier.
+            if (Suppressions.demandee(applicationContext, d.recordingId)) SuppressionWorker.maintenant(applicationContext)
             Log.i(TAG, "déposé ${d.filename} → $name ($driveId)")
             AccuseWorker.bientot(applicationContext)
             Result.success()
@@ -65,6 +69,33 @@ class DepotWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx,
     }
 }
 
+/** AOO-47 : fait avancer les suppressions demandées par Laurent ; réessaie tant qu'il reste à faire. */
+class SuppressionWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx, params) {
+    override suspend fun doWork(): Result {
+        val ctx = applicationContext
+        val drive = DriveAuth.lastAccount(ctx)?.let { GiseleDrive(ctx, it) }
+        val reste = Suppressions.executer(ctx, drive)
+        ReleveStore.rafraichir(ctx)
+        // Gisele traite à son rythme : relève rapprochée tant qu'une demande attend.
+        if (reste) plusTard(ctx)
+        return Result.success()
+    }
+
+    companion object {
+        /** Geste de Laurent (demande ou Réessayer) : passe immédiate, sans contrainte réseau pour le téléphone. */
+        fun maintenant(ctx: Context) {
+            val r = OneTimeWorkRequestBuilder<SuppressionWorker>().build()
+            WorkManager.getInstance(ctx).enqueueUniqueWork("suppression-maintenant", ExistingWorkPolicy.REPLACE, r)
+        }
+
+        fun plusTard(ctx: Context) {
+            val r = OneTimeWorkRequestBuilder<SuppressionWorker>().setConstraints(reseau)
+                .setInitialDelay(5, TimeUnit.MINUTES).build()
+            WorkManager.getInstance(ctx).enqueueUniqueWork("suppression-plus-tard", ExistingWorkPolicy.REPLACE, r)
+        }
+    }
+}
+
 /**
  * Lit l'accusé de Gisele sur chaque fichier déposé. Suppression locale
  * seulement si properties.gisele_ack == sha256 local (contrat gaudioo-v1).
@@ -73,6 +104,7 @@ class AccuseWorker(ctx: Context, params: WorkerParameters) : CoroutineWorker(ctx
     override suspend fun doWork(): Result {
         val ctx = applicationContext
         QuestionsStore.rafraichir(ctx) // ne lève jamais ; questions à jour même appli fermée
+        if (Suppressions.toutes(ctx).any { it.etat == Suppressions.Etat.DEMANDEE }) SuppressionWorker.maintenant(ctx)
         val attente = DepotStore.all(ctx).filter { it.state == Depot.DEPOSITED && it.driveId != null }
         if (attente.isEmpty()) return Result.success()
         val account = DriveAuth.lastAccount(ctx) ?: return Result.retry()

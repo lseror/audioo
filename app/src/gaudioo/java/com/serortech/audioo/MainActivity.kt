@@ -62,6 +62,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.serortech.audioo.depot.Accord
 import com.serortech.audioo.depot.Bloques
+import com.serortech.audioo.ui.ConfirmationDestructive
+import com.serortech.audioo.ui.EcouteLocale
+import com.serortech.audioo.ui.duree
 import com.serortech.audioo.depot.AccuseWorker
 import com.serortech.audioo.depot.Depot
 import com.serortech.audioo.depot.DepotStore
@@ -404,32 +407,20 @@ fun EtatDepots(depots: List<Depot>) {
     }
 
     supprPour?.let { d ->
-        var coche by remember(d.id) { mutableStateOf(false) }
-        AlertDialog(
-            onDismissRequest = { supprPour = null },
-            title = { Text("Supprimer du téléphone") },
-            text = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().toggleable(value = coche, role = Role.Checkbox, onValueChange = { coche = it }),
-                ) {
-                    Checkbox(checked = coche, onCheckedChange = null)
-                    Text("Je supprime définitivement ${d.filename} (témoin ${d.temoin}) du téléphone ; il ne sera jamais envoyé à Gisele.")
-                }
+        ConfirmationDestructive(
+            titre = "Supprimer du téléphone",
+            caseTexte = "Je supprime définitivement ${d.filename} (témoin ${d.temoin}) du téléphone ; il ne sera jamais envoyé à Gisele.",
+            details = {
+                Text("Jamais envoyé : aucune autre copie n'existe. Effacement définitif." +
+                    (d.dureeS?.let { " Durée : ${duree(it)}." } ?: ""))
+                EcouteLocale(d.uri)
             },
-            confirmButton = {
-                Button(
-                    enabled = coche,
-                    colors = ButtonDefaults.buttonColors(containerColor = ROUGE, contentColor = Color.White,
-                        disabledContainerColor = Color.White, disabledContentColor = ROUGE),
-                    onClick = {
-                        message = if (Bloques.supprimer(ctx, d.id)) "Supprimé du téléphone : ${d.filename}."
-                            else "Suppression impossible : ${d.filename} est conservé."
-                        supprPour = null
-                    },
-                ) { Text("Valider") }
+            onValider = {
+                message = if (Bloques.supprimer(ctx, d.id)) "Supprimé du téléphone : ${d.filename}."
+                    else "Suppression impossible : ${d.filename} est conservé."
+                supprPour = null
             },
-            dismissButton = { TextButton(onClick = { supprPour = null }) { Text("Annuler") } },
+            onAnnuler = { supprPour = null },
         )
     }
 }

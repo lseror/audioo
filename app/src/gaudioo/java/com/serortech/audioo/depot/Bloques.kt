@@ -1,10 +1,7 @@
 package com.serortech.audioo.depot
 
 import android.content.Context
-import android.net.Uri
 import android.util.Log
-import java.io.File
-import java.time.Instant
 
 /**
  * AOO-46 : enregistrement témoin bloqué (sans accord). Deux gestes de Laurent,
@@ -12,7 +9,7 @@ import java.time.Instant
  */
 object Bloques {
     private const val TAG = "GaudiooBloques"
-    const val JOURNAL = "suppressions-bloques.log"
+    const val JOURNAL = Suppressions.JOURNAL
 
     /** Case cochée après coup : la fiche passe en READY et part chez Gisele. null si non bloquée. */
     fun donnerAccord(ctx: Context, id: String, leMs: Long = System.currentTimeMillis()): Depot? {
@@ -33,16 +30,10 @@ object Bloques {
     fun supprimer(ctx: Context, id: String, leMs: Long = System.currentTimeMillis()): Boolean {
         val d = DepotStore.get(ctx, id) ?: return false
         if (d.state != Depot.BLOCKED_CONSENT) return false
-        val n = try {
-            val uri = Uri.parse(d.uri)
-            if (d.texte) (if (File(uri.path!!).delete()) 1 else 0) else ctx.contentResolver.delete(uri, null, null)
-        } catch (e: Exception) {
-            Log.e(TAG, "suppression ${d.filename}", e); return false
-        }
-        File(ctx.applicationContext.filesDir, JOURNAL).appendText(
-            "${Instant.ofEpochMilli(leMs)};${d.filename};${d.temoin ?: ""};${d.sha256 ?: ""};audio_effaces=$n\n")
-        DepotStore.remove(ctx, d.id)
-        Log.i(TAG, "bloqué supprimé par Laurent : ${d.filename} ($n)")
+        // Même effacement que les suppressions AOO-47 ; trace dans le journal commun.
+        if (!Suppressions.effacerLocal(ctx, d)) return false
+        Suppressions.journal(ctx, leMs, "bloque-telephone;${d.recordingId};${d.filename};${d.temoin ?: ""};${d.sha256 ?: ""}")
+        Log.i(TAG, "bloqué supprimé par Laurent : ${d.filename}")
         return true
     }
 }

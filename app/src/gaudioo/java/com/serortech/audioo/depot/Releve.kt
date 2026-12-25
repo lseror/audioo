@@ -16,6 +16,27 @@ enum class Etat(val libelle: String) {
     RECU("reçu par Gisele"),
 }
 
+/** Transcription d'une partie (AOO-47), de la plus avancée à la moins avancée. */
+enum class EtatTranscription(val libelle: String) {
+    FAITE("transcrite"),
+    VIDE("transcription vide"),
+    REFUSEE("non transcrite, accord du témoin non valide"),
+    ATTENTE("transcription en attente"),
+    ECHEC("transcription en échec"),
+    INCONNU("état de transcription non publié par Gisele"),
+    JAMAIS_ENVOYE("jamais envoyé, seulement sur le téléphone"),
+    ;
+    /** Pour le filtre « sans transcription » : tout sauf une transcription faite. */
+    val sans get() = this != FAITE
+
+    companion object {
+        fun de(code: String?): EtatTranscription? = when (code) {
+            "faite" -> FAITE; "vide" -> VIDE; "refusee" -> REFUSEE; "attente" -> ATTENTE; "echec" -> ECHEC
+            else -> null
+        }
+    }
+}
+
 /** Un fichier déposé ou à déposer : une partie d'audio, ou une correction écrite. */
 data class Partie(
     val enregistrementId: String,
@@ -35,6 +56,11 @@ data class Partie(
     val texte: Boolean,
     /** Transcription de l'audio, ou contenu de la correction écrite ; null = pas (encore) disponible. */
     val contenu: String?,
+    val transcription: EtatTranscription = EtatTranscription.INCONNU,
+    /** gisele_utilise : a servi à la biographie. */
+    val utilise: Boolean = false,
+    /** Sur le Drive (false = seulement sur le téléphone). */
+    val surDrive: Boolean = false,
 )
 
 /** Un enregistrement complet (toutes ses parties) et les corrections qui le visent. */
@@ -52,6 +78,9 @@ data class Captation(val parties: List<Partie>, val corrections: List<Captation>
     val dureeS: Int? get() = parties.mapNotNull { it.dureeS }.takeIf { it.isNotEmpty() }?.sum()
     val taille: Long? get() = parties.mapNotNull { it.taille }.takeIf { it.isNotEmpty() }?.sum()
     val etat: Etat get() = parties.minOf { it.etat }
+    /** La partie la moins avancée décide. */
+    val transcription: EtatTranscription get() = parties.maxOf { it.transcription }
+    val utilise: Boolean get() = parties.any { it.utilise } || corrections.any { it.utilise }
 }
 
 /** Relevé du Drive, gardé sur le téléphone : dépôts, transcriptions, textes de correction. */
@@ -100,6 +129,10 @@ data class Releve(
             questionId = p["question_id"], theme = p["theme"], reponseN = p["reponse_n"]?.toIntOrNull(),
             corrigeId = p["corrige_enregistrement_id"], natureDetail = p["nature_detail"], texte = texte,
             contenu = if (texte) textes[f.id] else transcriptions[sha],
+            transcription = if (texte) EtatTranscription.FAITE else EtatTranscription.de(p[Suppressions.P_TRANSCRIPTION])
+                ?: transcriptions[sha]?.let { if (it.isBlank()) EtatTranscription.VIDE else EtatTranscription.FAITE }
+                ?: EtatTranscription.INCONNU,
+            utilise = p[Suppressions.P_UTILISE] == "1", surDrive = true,
         )
     }
 
@@ -115,6 +148,8 @@ data class Releve(
         questionId = d.questionId, theme = d.theme, reponseN = d.reponseN,
         corrigeId = d.corrigeId, natureDetail = d.natureDetail, texte = d.texte,
         contenu = if (d.texte) contenu else transcriptions[d.sha256],
+        transcription = if (d.state == Depot.DEPOSITED) EtatTranscription.INCONNU else EtatTranscription.JAMAIS_ENVOYE,
+        surDrive = d.state == Depot.DEPOSITED,
     )
 
     companion object {
